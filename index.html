@@ -17,8 +17,6 @@
 (async function () {
   const canvas = document.getElementById("unity-canvas");
   canvas.addEventListener("contextmenu", e => e.preventDefault());
-  // Render at a fixed 4K (3840x2160) buffer; CSS scales it to fit the window.
-  canvas.width = 3840; canvas.height = 2160;
 
   // Files over 25 MB are stored as 20 MB parts (name.part00, part01, ...),
   // downloaded in order and joined back together in the browser.
@@ -65,7 +63,6 @@
       productName: "ShellShock Live",
       productVersion: "1.1.1",
       devicePixelRatio: 1,
-      matchWebGLToCanvasSize: false,
     }, p => { if (p >= 0.9) L.starting(); });
 
     window.unityInstance = inst;
