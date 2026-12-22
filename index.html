@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>ShellShock Live</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  #unity-canvas { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 16 / 9)); height: min(100vh, calc(100vw * 9 / 16)); display: block; outline: none; background: #0b1622; }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<script src="portloader.js"></script>
+<script src="Build/webgl.loader.js"></script>
+<script>
+(async function () {
+  const canvas = document.getElementById("unity-canvas");
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  // Render at a fixed 4K (3840x2160) buffer; CSS scales it to fit the window.
+  canvas.width = 3840; canvas.height = 2160;
+
+  // Files over 25 MB are stored as 20 MB parts (name.part00, part01, ...),
+  // downloaded in order and joined back together in the browser.
+  const files = {
+    data:      ["Build/webgl.data.unityweb.part00", "Build/webgl.data.unityweb.part01", "Build/webgl.data.unityweb.part02", "Build/webgl.data.unityweb.part03"],
+    wasm:      ["Build/webgl.wasm.unityweb"],
+    framework: ["Build/webgl.framework.js.unityweb"],
+  };
+  const all = Object.values(files).flat();
+  const L = window.PortLoader;
+
+  try {
+    const sizes = await Promise.all(all.map(u => fetch(u, { method: "HEAD" }).then(r => {
+      if (!r.ok) throw new Error("Failed to load: " + u);
+      return +r.headers.get("Content-Length") || 0;
+    })));
+    L.codeTotal(sizes.reduce((a, b) => a + b, 0));
+
+    let loaded = 0;
+    async function get(url) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("Failed to load: " + url);
+      const reader = r.body.getReader(), chunks = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value); loaded += value.length; L.codeProgress(loaded);
+      }
+      return new Blob(chunks);
+    }
+    const urls = {};
+    await Promise.all(Object.entries(files).map(async ([key, parts]) => {
+      const blobs = await Promise.all(parts.map(get)); // results stay in part order
+      urls[key] = URL.createObjectURL(new Blob(blobs));
+    }));
+
+    L.setStatus("Compiling");
+    const inst = await createUnityInstance(canvas, {
+      dataUrl: urls.data,
+      frameworkUrl: urls.framework,
+      codeUrl: urls.wasm,
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "kChamp Games",
+      productName: "ShellShock Live",
+      productVersion: "1.1.1",
+      devicePixelRatio: 1,
+      matchWebGLToCanvasSize: false,
+    }, p => { if (p >= 0.9) L.starting(); });
+
+    window.unityInstance = inst;
+    canvas.focus();
+    // Tell the loader the game is up and drawing: count presented frames.
+    const M = window.Module = inst.Module || {};
+    M.uewPresents = 0; M.uewg = { draws: 1 };
+    (function tick() { M.uewPresents++; if (M.uewPresents < 10) requestAnimationFrame(tick); })();
+  } catch (err) {
+    L.fail(String(err && err.message || err));
+  }
+})();
+</script>
+</body>
+</html>
